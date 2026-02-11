@@ -94,42 +94,35 @@
 #include <linux/ctype.h>
 #include <perf/evlist.h>
 
-#define DEFAULT_SEPARATOR	" "
-#define FREEZE_ON_SMI_PATH	"devices/cpu/freeze_on_smi"
+#define DEFAULT_SEPARATOR " "
+#define FREEZE_ON_SMI_PATH "devices/cpu/freeze_on_smi"
 
 static void print_counters(struct timespec *ts, int argc, const char **argv);
 
 /* Default events used for perf stat -T */
-static const char *transaction_attrs = {
-	"task-clock,"
-	"{"
-	"instructions,"
-	"cycles,"
-	"cpu/cycles-t/,"
-	"cpu/tx-start/,"
-	"cpu/el-start/,"
-	"cpu/cycles-ct/"
-	"}"
-};
+static const char *transaction_attrs = { "task-clock,"
+					 "{"
+					 "instructions,"
+					 "cycles,"
+					 "cpu/cycles-t/,"
+					 "cpu/tx-start/,"
+					 "cpu/el-start/,"
+					 "cpu/cycles-ct/"
+					 "}" };
 
 /* More limited version when the CPU does not have all events. */
-static const char * transaction_limited_attrs = {
-	"task-clock,"
-	"{"
-	"instructions,"
-	"cycles,"
-	"cpu/cycles-t/,"
-	"cpu/tx-start/"
-	"}"
-};
+static const char *transaction_limited_attrs = { "task-clock,"
+						 "{"
+						 "instructions,"
+						 "cycles,"
+						 "cpu/cycles-t/,"
+						 "cpu/tx-start/"
+						 "}" };
 
-static const char * topdown_attrs[] = {
-	"topdown-total-slots",
-	"topdown-slots-retired",
-	"topdown-recovery-bubbles",
-	"topdown-fetch-bubbles",
-	"topdown-slots-issued",
-	NULL,
+static const char *topdown_attrs[] = {
+	"topdown-total-slots",	    "topdown-slots-retired",
+	"topdown-recovery-bubbles", "topdown-fetch-bubbles",
+	"topdown-slots-issued",	    NULL,
 };
 
 static const char *topdown_metric_attrs[] = {
@@ -154,74 +147,72 @@ static const char *topdown_metric_L2_attrs[] = {
 	NULL,
 };
 
-#define TOPDOWN_MAX_LEVEL			2
+#define TOPDOWN_MAX_LEVEL 2
 
-static const char *smi_cost_attrs = {
-	"{"
-	"msr/aperf/,"
-	"msr/smi/,"
-	"cycles"
-	"}"
-};
+static const char *smi_cost_attrs = { "{"
+				      "msr/aperf/,"
+				      "msr/smi/,"
+				      "cycles"
+				      "}" };
 
-static struct evlist	*evsel_list;
+static struct evlist *evsel_list;
 static bool all_counters_use_bpf = true;
 
 static struct target target = {
-	.uid	= UINT_MAX,
+	.uid = UINT_MAX,
 };
 
 #define METRIC_ONLY_LEN 20
 
-static volatile pid_t		child_pid			= -1;
-static int			detailed_run			=  0;
-static bool			transaction_run;
-static bool			topdown_run			= false;
-static bool			smi_cost			= false;
-static bool			smi_reset			= false;
-static int			big_num_opt			=  -1;
-static bool			group				= false;
-static const char		*pre_cmd			= NULL;
-static const char		*post_cmd			= NULL;
-static bool			sync_run			= false;
-static bool			forever				= false;
-static bool			force_metric_only		= false;
-static struct timespec		ref_time;
-static bool			append_file;
-static bool			interval_count;
-static const char		*output_name;
-static int			output_fd;
-static char			*metrics;
+static volatile pid_t child_pid = -1;
+static int detailed_run = 0;
+static bool transaction_run;
+static bool topdown_run = false;
+static bool smi_cost = false;
+static bool smi_reset = false;
+static int big_num_opt = -1;
+static bool group = false;
+static const char *pre_cmd = NULL;
+static const char *post_cmd = NULL;
+static bool sync_run = false;
+static bool forever = false;
+static bool force_metric_only = false;
+static struct timespec ref_time;
+static bool append_file;
+static bool interval_count;
+static const char *output_name;
+static int output_fd;
+static char *metrics;
 
 struct perf_stat {
-	bool			 record;
-	struct perf_data	 data;
-	struct perf_session	*session;
-	u64			 bytes_written;
-	struct perf_tool	 tool;
-	bool			 maps_allocated;
-	struct perf_cpu_map	*cpus;
+	bool record;
+	struct perf_data data;
+	struct perf_session *session;
+	u64 bytes_written;
+	struct perf_tool tool;
+	bool maps_allocated;
+	struct perf_cpu_map *cpus;
 	struct perf_thread_map *threads;
-	enum aggr_mode		 aggr_mode;
+	enum aggr_mode aggr_mode;
 };
 
-static struct perf_stat		perf_stat;
-#define STAT_RECORD		perf_stat.record
+static struct perf_stat perf_stat;
+#define STAT_RECORD perf_stat.record
 
 static volatile int done = 0;
 
 static struct perf_stat_config stat_config = {
-	.aggr_mode		= AGGR_GLOBAL,
-	.scale			= true,
-	.unit_width		= 4, /* strlen("unit") */
-	.run_count		= 1,
-	.metric_only_len	= METRIC_ONLY_LEN,
-	.walltime_nsecs_stats	= &walltime_nsecs_stats,
-	.ru_stats		= &ru_stats,
-	.big_num		= true,
-	.ctl_fd			= -1,
-	.ctl_fd_ack		= -1,
-	.iostat_run		= false,
+	.aggr_mode = AGGR_GLOBAL,
+	.scale = true,
+	.unit_width = 4, /* strlen("unit") */
+	.run_count = 1,
+	.metric_only_len = METRIC_ONLY_LEN,
+	.walltime_nsecs_stats = &walltime_nsecs_stats,
+	.ru_stats = &ru_stats,
+	.big_num = true,
+	.ctl_fd = -1,
+	.ctl_fd_ack = -1,
+	.iostat_run = false,
 };
 
 static bool cpus_map_matched(struct evsel *a, struct evsel *b)
@@ -262,7 +253,9 @@ static void evlist__check_cpu_maps(struct evlist *evlist)
 			continue;
 
 		/* If there's mismatch disable the group and warn user. */
-		WARN_ONCE(1, "WARNING: grouped events cpus do not match, disabling group:\n");
+		WARN_ONCE(
+			1,
+			"WARNING: grouped events cpus do not match, disabling group:\n");
 		evsel__group_desc(leader, buf, sizeof(buf));
 		pr_warning("  %s\n", buf);
 
@@ -286,7 +279,7 @@ static inline void diff_timespec(struct timespec *r, struct timespec *a,
 		r->tv_nsec = a->tv_nsec + NSEC_PER_SEC - b->tv_nsec;
 		r->tv_sec--;
 	} else {
-		r->tv_nsec = a->tv_nsec - b->tv_nsec ;
+		r->tv_nsec = a->tv_nsec - b->tv_nsec;
 	}
 }
 
@@ -312,21 +305,21 @@ static int process_synthesized_event(struct perf_tool *tool __maybe_unused,
 
 static int write_stat_round_event(u64 tm, u64 type)
 {
-	return perf_event__synthesize_stat_round(NULL, tm, type,
-						 process_synthesized_event,
-						 NULL);
+	return perf_event__synthesize_stat_round(
+		NULL, tm, type, process_synthesized_event, NULL);
 }
 
 #define WRITE_STAT_ROUND_EVENT(time, interval) \
-	write_stat_round_event(time, PERF_STAT_ROUND_TYPE__ ## interval)
+	write_stat_round_event(time, PERF_STAT_ROUND_TYPE__##interval)
 
 #define SID(e, x, y) xyarray__entry(e->core.sample_id, x, y)
 
-static int evsel__write_stat_event(struct evsel *counter, int cpu_map_idx, u32 thread,
-				   struct perf_counts_values *count)
+static int evsel__write_stat_event(struct evsel *counter, int cpu_map_idx,
+				   u32 thread, struct perf_counts_values *count)
 {
 	struct perf_sample_id *sid = SID(counter, cpu_map_idx, thread);
-	struct perf_cpu cpu = perf_cpu_map__cpu(evsel__cpus(counter), cpu_map_idx);
+	struct perf_cpu cpu =
+		perf_cpu_map__cpu(evsel__cpus(counter), cpu_map_idx);
 
 	return perf_event__synthesize_stat(NULL, cpu, thread, sid->id, count,
 					   process_synthesized_event, NULL);
@@ -335,34 +328,34 @@ static int evsel__write_stat_event(struct evsel *counter, int cpu_map_idx, u32 t
 static int read_single_counter(struct evsel *counter, int cpu_map_idx,
 			       int thread, struct timespec *rs)
 {
-	switch(counter->tool_event) {
-		case PERF_TOOL_DURATION_TIME: {
-			u64 val = rs->tv_nsec + rs->tv_sec*1000000000ULL;
-			struct perf_counts_values *count =
-				perf_counts(counter->counts, cpu_map_idx, thread);
-			count->ena = count->run = val;
-			count->val = val;
-			return 0;
-		}
-		case PERF_TOOL_USER_TIME:
-		case PERF_TOOL_SYSTEM_TIME: {
-			u64 val;
-			struct perf_counts_values *count =
-				perf_counts(counter->counts, cpu_map_idx, thread);
-			if (counter->tool_event == PERF_TOOL_USER_TIME)
-				val = ru_stats.ru_utime_usec_stat.mean;
-			else
-				val = ru_stats.ru_stime_usec_stat.mean;
-			count->ena = count->run = val;
-			count->val = val;
-			return 0;
-		}
-		default:
-		case PERF_TOOL_NONE:
-			return evsel__read_counter(counter, cpu_map_idx, thread);
-		case PERF_TOOL_MAX:
-			/* This should never be reached */
-			return 0;
+	switch (counter->tool_event) {
+	case PERF_TOOL_DURATION_TIME: {
+		u64 val = rs->tv_nsec + rs->tv_sec * 1000000000ULL;
+		struct perf_counts_values *count =
+			perf_counts(counter->counts, cpu_map_idx, thread);
+		count->ena = count->run = val;
+		count->val = val;
+		return 0;
+	}
+	case PERF_TOOL_USER_TIME:
+	case PERF_TOOL_SYSTEM_TIME: {
+		u64 val;
+		struct perf_counts_values *count =
+			perf_counts(counter->counts, cpu_map_idx, thread);
+		if (counter->tool_event == PERF_TOOL_USER_TIME)
+			val = ru_stats.ru_utime_usec_stat.mean;
+		else
+			val = ru_stats.ru_stime_usec_stat.mean;
+		count->ena = count->run = val;
+		count->val = val;
+		return 0;
+	}
+	default:
+	case PERF_TOOL_NONE:
+		return evsel__read_counter(counter, cpu_map_idx, thread);
+	case PERF_TOOL_MAX:
+		/* This should never be reached */
+		return 0;
 	}
 }
 
@@ -370,7 +363,8 @@ static int read_single_counter(struct evsel *counter, int cpu_map_idx,
  * Read out the results of a single counter:
  * do not aggregate counts across CPUs in system-wide mode
  */
-static int read_counter_cpu(struct evsel *counter, struct timespec *rs, int cpu_map_idx)
+static int read_counter_cpu(struct evsel *counter, struct timespec *rs,
+			    int cpu_map_idx)
 {
 	int nthreads = perf_thread_map__nr(evsel_list->core.threads);
 	int thread;
@@ -387,18 +381,23 @@ static int read_counter_cpu(struct evsel *counter, struct timespec *rs, int cpu_
 		 * The leader's group read loads data into its group members
 		 * (via evsel__read_counter()) and sets their count->loaded.
 		 */
-		if (!perf_counts__is_loaded(counter->counts, cpu_map_idx, thread) &&
+		if (!perf_counts__is_loaded(counter->counts, cpu_map_idx,
+					    thread) &&
 		    read_single_counter(counter, cpu_map_idx, thread, rs)) {
 			counter->counts->scaled = -1;
-			perf_counts(counter->counts, cpu_map_idx, thread)->ena = 0;
-			perf_counts(counter->counts, cpu_map_idx, thread)->run = 0;
+			perf_counts(counter->counts, cpu_map_idx, thread)->ena =
+				0;
+			perf_counts(counter->counts, cpu_map_idx, thread)->run =
+				0;
 			return -1;
 		}
 
-		perf_counts__set_loaded(counter->counts, cpu_map_idx, thread, false);
+		perf_counts__set_loaded(counter->counts, cpu_map_idx, thread,
+					false);
 
 		if (STAT_RECORD) {
-			if (evsel__write_stat_event(counter, cpu_map_idx, thread, count)) {
+			if (evsel__write_stat_event(counter, cpu_map_idx,
+						    thread, count)) {
 				pr_err("failed to write stat event\n");
 				return -1;
 			}
@@ -407,10 +406,11 @@ static int read_counter_cpu(struct evsel *counter, struct timespec *rs, int cpu_
 		if (verbose > 1) {
 			fprintf(stat_config.output,
 				"%s: %d: %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
-					evsel__name(counter),
-					perf_cpu_map__cpu(evsel__cpus(counter),
-							  cpu_map_idx).cpu,
-					count->val, count->ena, count->run);
+				evsel__name(counter),
+				perf_cpu_map__cpu(evsel__cpus(counter),
+						  cpu_map_idx)
+					.cpu,
+				count->val, count->ena, count->run);
 		}
 	}
 
@@ -439,8 +439,8 @@ static int read_affinity_counters(struct timespec *rs)
 			continue;
 
 		if (!counter->err) {
-			counter->err = read_counter_cpu(counter, rs,
-							evlist_cpu_itr.cpu_map_idx);
+			counter->err = read_counter_cpu(
+				counter, rs, evlist_cpu_itr.cpu_map_idx);
 		}
 	}
 	if (affinity)
@@ -470,16 +470,17 @@ static void read_counters(struct timespec *rs)
 	struct evsel *counter;
 
 	if (!stat_config.stop_read_counter) {
-		if (read_bpf_map_counters() ||
-		    read_affinity_counters(rs))
+		if (read_bpf_map_counters() || read_affinity_counters(rs))
 			return;
 	}
 
 	evlist__for_each_entry(evsel_list, counter) {
 		if (counter->err)
 			pr_debug("failed to read counter %s\n", counter->name);
-		if (counter->err == 0 && perf_stat_process_counter(&stat_config, counter))
-			pr_warning("failed to process counter %s\n", counter->name);
+		if (counter->err == 0 &&
+		    perf_stat_process_counter(&stat_config, counter))
+			pr_warning("failed to process counter %s\n",
+				   counter->name);
 		counter->err = 0;
 	}
 }
@@ -495,7 +496,8 @@ static void process_interval(void)
 	read_counters(&rs);
 
 	if (STAT_RECORD) {
-		if (WRITE_STAT_ROUND_EVENT(rs.tv_sec * NSEC_PER_SEC + rs.tv_nsec, INTERVAL))
+		if (WRITE_STAT_ROUND_EVENT(
+			    rs.tv_sec * NSEC_PER_SEC + rs.tv_nsec, INTERVAL))
 			pr_err("failed to write stat round event\n");
 	}
 
@@ -559,7 +561,8 @@ static volatile int workload_exec_errno;
  * if the fork fails, since we asked by setting its
  * want_signal to true.
  */
-static void workload_exec_failed_signal(int signo __maybe_unused, siginfo_t *info,
+static void workload_exec_failed_signal(int signo __maybe_unused,
+					siginfo_t *info,
 					void *ucontext __maybe_unused)
 {
 	workload_exec_errno = info->si_value.sival_int;
@@ -652,13 +655,19 @@ static int dispatch_events(bool forks, int timeout, int interval, int *times)
 		if (forks)
 			child_exited = waitpid(child_pid, &status, WNOHANG);
 		else
-			child_exited = !is_target_alive(&target, evsel_list->core.threads) ? 1 : 0;
+			child_exited =
+				!is_target_alive(&target,
+						 evsel_list->core.threads) ?
+					1 :
+					0;
 
 		if (child_exited)
 			break;
 
 		clock_gettime(CLOCK_MONOTONIC, &time_start);
-		if (!(evlist__poll(evsel_list, time_to_sleep) > 0)) { /* poll timeout or EINTR */
+		if (!(evlist__poll(evsel_list, time_to_sleep) >
+		      0)) { /* poll timeout or EINTR */
+			// NOTE: 数据采样
 			if (timeout || handle_interval(interval, times))
 				break;
 			time_to_sleep = sleep_time;
@@ -685,12 +694,12 @@ static enum counter_recovery stat_handle_error(struct evsel *counter)
 	 * PPC returns ENXIO for HW counters until 2.6.37
 	 * (behavior changed with commit b0a873e).
 	 */
-	if (errno == EINVAL || errno == ENOSYS ||
-	    errno == ENOENT || errno == EOPNOTSUPP ||
-	    errno == ENXIO) {
+	if (errno == EINVAL || errno == ENOSYS || errno == ENOENT ||
+	    errno == EOPNOTSUPP || errno == ENXIO) {
 		if (verbose > 0)
-			ui__warning("%s event is not supported by the kernel.\n",
-				    evsel__name(counter));
+			ui__warning(
+				"%s event is not supported by the kernel.\n",
+				evsel__name(counter));
 		counter->supported = false;
 		/*
 		 * errored is a sticky flag that means one of the counter's
@@ -745,7 +754,8 @@ static int __run_perf_stat(int argc, const char **argv, int run_idx)
 	bool second_pass = false;
 
 	if (forks) {
-		if (evlist__prepare_workload(evsel_list, &target, argv, is_pipe, workload_exec_failed_signal) < 0) {
+		if (evlist__prepare_workload(evsel_list, &target, argv, is_pipe,
+					     workload_exec_failed_signal) < 0) {
 			perror("failed to prepare workload");
 			return -1;
 		}
@@ -786,7 +796,6 @@ static int __run_perf_stat(int argc, const char **argv, int run_idx)
 try_again:
 		if (create_perf_stat_counter(counter, &stat_config, &target,
 					     evlist_cpu_itr.cpu_map_idx) < 0) {
-
 			/*
 			 * Weak group failed. We cannot just undo this here
 			 * because earlier CPUs might be in group mode, and the kernel
@@ -795,9 +804,10 @@ try_again:
 			 * Don't close here because we're in the wrong affinity.
 			 */
 			if ((errno == EINVAL || errno == EBADF) &&
-				evsel__leader(counter) != counter &&
-				counter->weak_group) {
-				evlist__reset_weak_group(evsel_list, counter, false);
+			    evsel__leader(counter) != counter &&
+			    counter->weak_group) {
+				evlist__reset_weak_group(evsel_list, counter,
+							 false);
 				assert(counter->reset_group);
 				second_pass = true;
 				continue;
@@ -813,7 +823,6 @@ try_again:
 			default:
 				break;
 			}
-
 		}
 		counter->supported = true;
 	}
@@ -831,7 +840,8 @@ try_again:
 			if (!counter->reset_group && !counter->errored)
 				continue;
 
-			perf_evsel__close_cpu(&counter->core, evlist_cpu_itr.cpu_map_idx);
+			perf_evsel__close_cpu(&counter->core,
+					      evlist_cpu_itr.cpu_map_idx);
 		}
 		/* Now reopen weak */
 		evlist__for_each_cpu(evlist_cpu_itr, evsel_list, affinity) {
@@ -841,9 +851,9 @@ try_again:
 				continue;
 try_again_reset:
 			pr_debug2("reopening weak %s\n", evsel__name(counter));
-			if (create_perf_stat_counter(counter, &stat_config, &target,
-						     evlist_cpu_itr.cpu_map_idx) < 0) {
-
+			if (create_perf_stat_counter(
+				    counter, &stat_config, &target,
+				    evlist_cpu_itr.cpu_map_idx) < 0) {
 				switch (stat_handle_error(counter)) {
 				case COUNTER_FATAL:
 					return -1;
@@ -877,8 +887,8 @@ try_again_reset:
 
 	if (evlist__apply_filters(evsel_list, &counter)) {
 		pr_err("failed to set filter \"%s\" on event %s with %d (%s)\n",
-			counter->filter, evsel__name(counter), errno,
-			str_error_r(errno, msg, sizeof(msg)));
+		       counter->filter, evsel__name(counter), errno,
+		       str_error_r(errno, msg, sizeof(msg)));
 		return -1;
 	}
 
@@ -886,17 +896,19 @@ try_again_reset:
 		int fd = perf_data__fd(&perf_stat.data);
 
 		if (is_pipe) {
-			err = perf_header__write_pipe(perf_data__fd(&perf_stat.data));
+			err = perf_header__write_pipe(
+				perf_data__fd(&perf_stat.data));
 		} else {
-			err = perf_session__write_header(perf_stat.session, evsel_list,
-							 fd, false);
+			err = perf_session__write_header(perf_stat.session,
+							 evsel_list, fd, false);
 		}
 
 		if (err < 0)
 			return err;
 
-		err = perf_event__synthesize_stat_events(&stat_config, NULL, evsel_list,
-							 process_synthesized_event, is_pipe);
+		err = perf_event__synthesize_stat_events(
+			&stat_config, NULL, evsel_list,
+			process_synthesized_event, is_pipe);
 		if (err < 0)
 			return err;
 	}
@@ -926,8 +938,10 @@ try_again_reset:
 	clock_gettime(CLOCK_MONOTONIC, &ref_time);
 
 	if (forks) {
-		if (interval || timeout || evlist__ctlfd_initialized(evsel_list))
-			status = dispatch_events(forks, timeout, interval, &times);
+		if (interval || timeout ||
+		    evlist__ctlfd_initialized(evsel_list))
+			status = dispatch_events(forks, timeout, interval,
+						 &times);
 		if (child_pid != -1) {
 			if (timeout)
 				kill(child_pid, SIGTERM);
@@ -935,7 +949,8 @@ try_again_reset:
 		}
 
 		if (workload_exec_errno) {
-			const char *emsg = str_error_r(workload_exec_errno, msg, sizeof(msg));
+			const char *emsg = str_error_r(workload_exec_errno, msg,
+						       sizeof(msg));
 			pr_err("Workload failed: %s\n", emsg);
 			return -1;
 		}
@@ -976,7 +991,7 @@ try_again_reset:
 	 * avoid arbitrary skew, we must read all counters before closing any
 	 * group leaders.
 	 */
-	read_counters(&(struct timespec) { .tv_nsec = t1-t0 });
+	read_counters(&(struct timespec){ .tv_nsec = t1 - t0 });
 
 	/*
 	 * We need to keep evsel_list alive, because it's processed
@@ -1022,7 +1037,8 @@ static void print_counters(struct timespec *ts, int argc, const char **argv)
 	if (quiet)
 		return;
 
-	evlist__print_counters(evsel_list, &stat_config, &target, ts, argc, argv);
+	evlist__print_counters(evsel_list, &stat_config, &target, ts, argc,
+			       argv);
 }
 
 static volatile int signr = -1;
@@ -1095,8 +1111,7 @@ static int enable_metric_only(const struct option *opt __maybe_unused,
 }
 
 static int append_metric_groups(const struct option *opt __maybe_unused,
-			       const char *str,
-			       int unset __maybe_unused)
+				const char *str, int unset __maybe_unused)
 {
 	if (metrics) {
 		char *tmp;
@@ -1113,17 +1128,17 @@ static int append_metric_groups(const struct option *opt __maybe_unused,
 	return 0;
 }
 
-static int parse_control_option(const struct option *opt,
-				const char *str,
+static int parse_control_option(const struct option *opt, const char *str,
 				int unset __maybe_unused)
 {
 	struct perf_stat_config *config = opt->value;
 
-	return evlist__parse_control(str, &config->ctl_fd, &config->ctl_fd_ack, &config->ctl_fd_close);
+	return evlist__parse_control(str, &config->ctl_fd, &config->ctl_fd_ack,
+				     &config->ctl_fd_close);
 }
 
-static int parse_stat_cgroups(const struct option *opt,
-			      const char *str, int unset)
+static int parse_stat_cgroups(const struct option *opt, const char *str,
+			      int unset)
 {
 	if (stat_config.cgroup_list) {
 		pr_err("--cgroup and --for-each-cgroup cannot be used together\n");
@@ -1133,8 +1148,7 @@ static int parse_stat_cgroups(const struct option *opt,
 	return parse_cgroups(opt, str, unset);
 }
 
-static int parse_hybrid_type(const struct option *opt,
-			     const char *str,
+static int parse_hybrid_type(const struct option *opt, const char *str,
 			     int unset __maybe_unused)
 {
 	struct evlist *evlist = *(struct evlist **)opt->value;
@@ -1159,8 +1173,8 @@ static struct option stat_options[] = {
 	OPT_CALLBACK('e', "event", &evsel_list, "event",
 		     "event selector. use 'perf list' to list available events",
 		     parse_events_option),
-	OPT_CALLBACK(0, "filter", &evsel_list, "filter",
-		     "event filter", parse_filter),
+	OPT_CALLBACK(0, "filter", &evsel_list, "filter", "event filter",
+		     parse_filter),
 	OPT_BOOLEAN('i', "no-inherit", &stat_config.no_inherit,
 		    "child tasks do not inherit counters"),
 	OPT_STRING('p', "pid", &target.pid, "pid",
@@ -1179,55 +1193,59 @@ static struct option stat_options[] = {
 		    "system-wide collection from all CPUs"),
 	OPT_BOOLEAN('g', "group", &group,
 		    "put the counters into a counter group"),
-	OPT_BOOLEAN(0, "scale", &stat_config.scale,
-		    "Use --no-scale to disable counter scaling for multiplexing"),
+	OPT_BOOLEAN(
+		0, "scale", &stat_config.scale,
+		"Use --no-scale to disable counter scaling for multiplexing"),
 	OPT_INCR('v', "verbose", &verbose,
-		    "be more verbose (show counter open errors, etc)"),
-	OPT_INTEGER('r', "repeat", &stat_config.run_count,
-		    "repeat command and print average + stddev (max: 100, forever: 0)"),
+		 "be more verbose (show counter open errors, etc)"),
+	OPT_INTEGER(
+		'r', "repeat", &stat_config.run_count,
+		"repeat command and print average + stddev (max: 100, forever: 0)"),
 	OPT_BOOLEAN(0, "table", &stat_config.walltime_run_table,
 		    "display details about each run (only with -r option)"),
 	OPT_BOOLEAN('n', "null", &stat_config.null_run,
 		    "null run - dont start any counters"),
 	OPT_INCR('d', "detailed", &detailed_run,
-		    "detailed run - start a lot of events"),
+		 "detailed run - start a lot of events"),
 	OPT_BOOLEAN('S', "sync", &sync_run,
 		    "call sync() before starting a run"),
 	OPT_CALLBACK_NOOPT('B', "big-num", NULL, NULL,
 			   "print large numbers with thousands\' separators",
 			   stat__set_big_num),
 	OPT_STRING('C', "cpu", &target.cpu_list, "cpu",
-		    "list of cpus to monitor in system-wide"),
+		   "list of cpus to monitor in system-wide"),
 	OPT_SET_UINT('A', "no-aggr", &stat_config.aggr_mode,
-		    "disable CPU count aggregation", AGGR_NONE),
-	OPT_BOOLEAN(0, "no-merge", &stat_config.no_merge, "Do not merge identical named events"),
+		     "disable CPU count aggregation", AGGR_NONE),
+	OPT_BOOLEAN(0, "no-merge", &stat_config.no_merge,
+		    "Do not merge identical named events"),
 	OPT_BOOLEAN(0, "hybrid-merge", &stat_config.hybrid_merge,
 		    "Merge identical named hybrid events"),
 	OPT_STRING('x', "field-separator", &stat_config.csv_sep, "separator",
 		   "print counts with custom separator"),
 	OPT_BOOLEAN('j', "json-output", &stat_config.json_output,
-		   "print counts in JSON format"),
+		    "print counts in JSON format"),
 	OPT_CALLBACK('G', "cgroup", &evsel_list, "name",
 		     "monitor event in cgroup name only", parse_stat_cgroups),
 	OPT_STRING(0, "for-each-cgroup", &stat_config.cgroup_list, "name",
-		    "expand events for each cgroup"),
+		   "expand events for each cgroup"),
 	OPT_STRING('o', "output", &output_name, "file", "output file name"),
 	OPT_BOOLEAN(0, "append", &append_file, "append to the output file"),
 	OPT_INTEGER(0, "log-fd", &output_fd,
 		    "log output to fd, instead of stderr"),
 	OPT_STRING(0, "pre", &pre_cmd, "command",
-			"command to run prior to the measured command"),
+		   "command to run prior to the measured command"),
 	OPT_STRING(0, "post", &post_cmd, "command",
-			"command to run after to the measured command"),
+		   "command to run after to the measured command"),
 	OPT_UINTEGER('I', "interval-print", &stat_config.interval,
-		    "print counts at regular interval in ms "
-		    "(overhead is possible for values <= 100ms)"),
+		     "print counts at regular interval in ms "
+		     "(overhead is possible for values <= 100ms)"),
 	OPT_INTEGER(0, "interval-count", &stat_config.times,
 		    "print counts for fixed number of times"),
 	OPT_BOOLEAN(0, "interval-clear", &stat_config.interval_clear,
 		    "clear screen in between new interval"),
-	OPT_UINTEGER(0, "timeout", &stat_config.timeout,
-		    "stop workload and print counts after a timeout period in ms (>= 10ms)"),
+	OPT_UINTEGER(
+		0, "timeout", &stat_config.timeout,
+		"stop workload and print counts after a timeout period in ms (>= 10ms)"),
 	OPT_SET_UINT(0, "per-socket", &stat_config.aggr_mode,
 		     "aggregate counts per processor socket", AGGR_SOCKET),
 	OPT_SET_UINT(0, "per-die", &stat_config.aggr_mode,
@@ -1238,23 +1256,25 @@ static struct option stat_options[] = {
 		     "aggregate counts per thread", AGGR_THREAD),
 	OPT_SET_UINT(0, "per-node", &stat_config.aggr_mode,
 		     "aggregate counts per numa node", AGGR_NODE),
-	OPT_INTEGER('D', "delay", &target.initial_delay,
-		    "ms to wait before starting measurement after program start (-1: start with events disabled)"),
+	OPT_INTEGER(
+		'D', "delay", &target.initial_delay,
+		"ms to wait before starting measurement after program start (-1: start with events disabled)"),
 	OPT_CALLBACK_NOOPT(0, "metric-only", &stat_config.metric_only, NULL,
-			"Only print computed metrics. No raw values", enable_metric_only),
+			   "Only print computed metrics. No raw values",
+			   enable_metric_only),
 	OPT_BOOLEAN(0, "metric-no-group", &stat_config.metric_no_group,
-		       "don't group metric events, impacts multiplexing"),
+		    "don't group metric events, impacts multiplexing"),
 	OPT_BOOLEAN(0, "metric-no-merge", &stat_config.metric_no_merge,
-		       "don't try to share events between metrics in a group"),
-	OPT_BOOLEAN(0, "topdown", &topdown_run,
-			"measure top-down statistics"),
-	OPT_UINTEGER(0, "td-level", &stat_config.topdown_level,
-			"Set the metrics level for the top-down statistics (0: max level)"),
-	OPT_BOOLEAN(0, "smi-cost", &smi_cost,
-			"measure SMI cost"),
-	OPT_CALLBACK('M', "metrics", &evsel_list, "metric/metric group list",
-		     "monitor specified metrics or metric groups (separated by ,)",
-		     append_metric_groups),
+		    "don't try to share events between metrics in a group"),
+	OPT_BOOLEAN(0, "topdown", &topdown_run, "measure top-down statistics"),
+	OPT_UINTEGER(
+		0, "td-level", &stat_config.topdown_level,
+		"Set the metrics level for the top-down statistics (0: max level)"),
+	OPT_BOOLEAN(0, "smi-cost", &smi_cost, "measure SMI cost"),
+	OPT_CALLBACK(
+		'M', "metrics", &evsel_list, "metric/metric group list",
+		"monitor specified metrics or metric groups (separated by ,)",
+		append_metric_groups),
 	OPT_BOOLEAN_FLAG(0, "all-kernel", &stat_config.all_kernel,
 			 "Configure all used events to run in kernel space.",
 			 PARSE_OPT_EXCLUSIVE),
@@ -1266,68 +1286,74 @@ static struct option stat_options[] = {
 		    "counts of one hardware thread by sum up total hardware "
 		    "threads of same physical core"),
 	OPT_BOOLEAN(0, "summary", &stat_config.summary,
-		       "print summary for interval mode"),
+		    "print summary for interval mode"),
 	OPT_BOOLEAN(0, "no-csv-summary", &stat_config.no_csv_summary,
-		       "don't print 'summary' for CSV summary output"),
-	OPT_BOOLEAN(0, "quiet", &quiet,
-			"don't print any output, messages or warnings (useful with record)"),
+		    "don't print 'summary' for CSV summary output"),
+	OPT_BOOLEAN(
+		0, "quiet", &quiet,
+		"don't print any output, messages or warnings (useful with record)"),
 	OPT_CALLBACK(0, "cputype", &evsel_list, "hybrid cpu type",
 		     "Only enable events on applying cpu with this type "
 		     "for hybrid platform (e.g. core or atom)",
 		     parse_hybrid_type),
 #ifdef HAVE_LIBPFM
-	OPT_CALLBACK(0, "pfm-events", &evsel_list, "event",
+	OPT_CALLBACK(
+		0, "pfm-events", &evsel_list, "event",
 		"libpfm4 event selector. use 'perf list' to list available events",
 		parse_libpfm_events_option),
 #endif
-	OPT_CALLBACK(0, "control", &stat_config, "fd:ctl-fd[,ack-fd] or fifo:ctl-fifo[,ack-fifo]",
-		     "Listen on ctl-fd descriptor for command to control measurement ('enable': enable events, 'disable': disable events).\n"
-		     "\t\t\t  Optionally send control command completion ('ack\\n') to ack-fd descriptor.\n"
-		     "\t\t\t  Alternatively, ctl-fifo / ack-fifo will be opened and used as ctl-fd / ack-fd.",
-		      parse_control_option),
-	OPT_CALLBACK_OPTARG(0, "iostat", &evsel_list, &stat_config, "default",
-			    "measure I/O performance metrics provided by arch/platform",
-			    iostat_parse),
+	OPT_CALLBACK(
+		0, "control", &stat_config,
+		"fd:ctl-fd[,ack-fd] or fifo:ctl-fifo[,ack-fifo]",
+		"Listen on ctl-fd descriptor for command to control measurement ('enable': enable events, 'disable': disable events).\n"
+		"\t\t\t  Optionally send control command completion ('ack\\n') to ack-fd descriptor.\n"
+		"\t\t\t  Alternatively, ctl-fifo / ack-fifo will be opened and used as ctl-fd / ack-fd.",
+		parse_control_option),
+	OPT_CALLBACK_OPTARG(
+		0, "iostat", &evsel_list, &stat_config, "default",
+		"measure I/O performance metrics provided by arch/platform",
+		iostat_parse),
 	OPT_END()
 };
 
 static const char *const aggr_mode__string[] = {
-	[AGGR_CORE] = "core",
-	[AGGR_DIE] = "die",
-	[AGGR_GLOBAL] = "global",
-	[AGGR_NODE] = "node",
-	[AGGR_NONE] = "none",
-	[AGGR_SOCKET] = "socket",
-	[AGGR_THREAD] = "thread",
-	[AGGR_UNSET] = "unset",
+	[AGGR_CORE] = "core",	  [AGGR_DIE] = "die",
+	[AGGR_GLOBAL] = "global", [AGGR_NODE] = "node",
+	[AGGR_NONE] = "none",	  [AGGR_SOCKET] = "socket",
+	[AGGR_THREAD] = "thread", [AGGR_UNSET] = "unset",
 };
 
-static struct aggr_cpu_id perf_stat__get_socket(struct perf_stat_config *config __maybe_unused,
-						struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_socket(struct perf_stat_config *config __maybe_unused,
+		      struct perf_cpu cpu)
 {
 	return aggr_cpu_id__socket(cpu, /*data=*/NULL);
 }
 
-static struct aggr_cpu_id perf_stat__get_die(struct perf_stat_config *config __maybe_unused,
-					     struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_die(struct perf_stat_config *config __maybe_unused,
+		   struct perf_cpu cpu)
 {
 	return aggr_cpu_id__die(cpu, /*data=*/NULL);
 }
 
-static struct aggr_cpu_id perf_stat__get_core(struct perf_stat_config *config __maybe_unused,
-					      struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_core(struct perf_stat_config *config __maybe_unused,
+		    struct perf_cpu cpu)
 {
 	return aggr_cpu_id__core(cpu, /*data=*/NULL);
 }
 
-static struct aggr_cpu_id perf_stat__get_node(struct perf_stat_config *config __maybe_unused,
-					      struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_node(struct perf_stat_config *config __maybe_unused,
+		    struct perf_cpu cpu)
 {
 	return aggr_cpu_id__node(cpu, /*data=*/NULL);
 }
 
 static struct aggr_cpu_id perf_stat__get_aggr(struct perf_stat_config *config,
-					      aggr_get_id_t get_id, struct perf_cpu cpu)
+					      aggr_get_id_t get_id,
+					      struct perf_cpu cpu)
 {
 	struct aggr_cpu_id id = aggr_cpu_id__empty();
 
@@ -1338,26 +1364,27 @@ static struct aggr_cpu_id perf_stat__get_aggr(struct perf_stat_config *config,
 	return id;
 }
 
-static struct aggr_cpu_id perf_stat__get_socket_cached(struct perf_stat_config *config,
-						       struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_socket_cached(struct perf_stat_config *config,
+			     struct perf_cpu cpu)
 {
 	return perf_stat__get_aggr(config, perf_stat__get_socket, cpu);
 }
 
-static struct aggr_cpu_id perf_stat__get_die_cached(struct perf_stat_config *config,
-						    struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_die_cached(struct perf_stat_config *config, struct perf_cpu cpu)
 {
 	return perf_stat__get_aggr(config, perf_stat__get_die, cpu);
 }
 
-static struct aggr_cpu_id perf_stat__get_core_cached(struct perf_stat_config *config,
-						     struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_core_cached(struct perf_stat_config *config, struct perf_cpu cpu)
 {
 	return perf_stat__get_aggr(config, perf_stat__get_core, cpu);
 }
 
-static struct aggr_cpu_id perf_stat__get_node_cached(struct perf_stat_config *config,
-						     struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_node_cached(struct perf_stat_config *config, struct perf_cpu cpu)
 {
 	return perf_stat__get_aggr(config, perf_stat__get_node, cpu);
 }
@@ -1430,13 +1457,16 @@ static int perf_stat_init_aggr_mode(void)
 	aggr_cpu_id_get_t get_id = aggr_mode__get_aggr(stat_config.aggr_mode);
 
 	if (get_id) {
-		stat_config.aggr_map = cpu_aggr_map__new(evsel_list->core.user_requested_cpus,
-							 get_id, /*data=*/NULL);
+		stat_config.aggr_map =
+			cpu_aggr_map__new(evsel_list->core.user_requested_cpus,
+					  get_id, /*data=*/NULL);
 		if (!stat_config.aggr_map) {
-			pr_err("cannot build %s map", aggr_mode__string[stat_config.aggr_mode]);
+			pr_err("cannot build %s map",
+			       aggr_mode__string[stat_config.aggr_mode]);
 			return -1;
 		}
-		stat_config.aggr_get_id = aggr_mode__get_id(stat_config.aggr_mode);
+		stat_config.aggr_get_id =
+			aggr_mode__get_id(stat_config.aggr_mode);
 	}
 
 	/*
@@ -1475,7 +1505,8 @@ static void perf_stat__exit_aggr_mode(void)
 	stat_config.cpus_aggr_map = NULL;
 }
 
-static struct aggr_cpu_id perf_env__get_socket_aggr_by_cpu(struct perf_cpu cpu, void *data)
+static struct aggr_cpu_id perf_env__get_socket_aggr_by_cpu(struct perf_cpu cpu,
+							   void *data)
 {
 	struct perf_env *env = data;
 	struct aggr_cpu_id id = aggr_cpu_id__empty();
@@ -1486,7 +1517,8 @@ static struct aggr_cpu_id perf_env__get_socket_aggr_by_cpu(struct perf_cpu cpu, 
 	return id;
 }
 
-static struct aggr_cpu_id perf_env__get_die_aggr_by_cpu(struct perf_cpu cpu, void *data)
+static struct aggr_cpu_id perf_env__get_die_aggr_by_cpu(struct perf_cpu cpu,
+							void *data)
 {
 	struct perf_env *env = data;
 	struct aggr_cpu_id id = aggr_cpu_id__empty();
@@ -1504,7 +1536,8 @@ static struct aggr_cpu_id perf_env__get_die_aggr_by_cpu(struct perf_cpu cpu, voi
 	return id;
 }
 
-static struct aggr_cpu_id perf_env__get_core_aggr_by_cpu(struct perf_cpu cpu, void *data)
+static struct aggr_cpu_id perf_env__get_core_aggr_by_cpu(struct perf_cpu cpu,
+							 void *data)
 {
 	struct perf_env *env = data;
 	struct aggr_cpu_id id = aggr_cpu_id__empty();
@@ -1523,7 +1556,8 @@ static struct aggr_cpu_id perf_env__get_core_aggr_by_cpu(struct perf_cpu cpu, vo
 	return id;
 }
 
-static struct aggr_cpu_id perf_env__get_node_aggr_by_cpu(struct perf_cpu cpu, void *data)
+static struct aggr_cpu_id perf_env__get_node_aggr_by_cpu(struct perf_cpu cpu,
+							 void *data)
 {
 	struct aggr_cpu_id id = aggr_cpu_id__empty();
 
@@ -1531,27 +1565,35 @@ static struct aggr_cpu_id perf_env__get_node_aggr_by_cpu(struct perf_cpu cpu, vo
 	return id;
 }
 
-static struct aggr_cpu_id perf_stat__get_socket_file(struct perf_stat_config *config __maybe_unused,
-						     struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_socket_file(struct perf_stat_config *config __maybe_unused,
+			   struct perf_cpu cpu)
 {
-	return perf_env__get_socket_aggr_by_cpu(cpu, &perf_stat.session->header.env);
+	return perf_env__get_socket_aggr_by_cpu(cpu,
+						&perf_stat.session->header.env);
 }
-static struct aggr_cpu_id perf_stat__get_die_file(struct perf_stat_config *config __maybe_unused,
-						  struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_die_file(struct perf_stat_config *config __maybe_unused,
+			struct perf_cpu cpu)
 {
-	return perf_env__get_die_aggr_by_cpu(cpu, &perf_stat.session->header.env);
-}
-
-static struct aggr_cpu_id perf_stat__get_core_file(struct perf_stat_config *config __maybe_unused,
-						   struct perf_cpu cpu)
-{
-	return perf_env__get_core_aggr_by_cpu(cpu, &perf_stat.session->header.env);
+	return perf_env__get_die_aggr_by_cpu(cpu,
+					     &perf_stat.session->header.env);
 }
 
-static struct aggr_cpu_id perf_stat__get_node_file(struct perf_stat_config *config __maybe_unused,
-						   struct perf_cpu cpu)
+static struct aggr_cpu_id
+perf_stat__get_core_file(struct perf_stat_config *config __maybe_unused,
+			 struct perf_cpu cpu)
 {
-	return perf_env__get_node_aggr_by_cpu(cpu, &perf_stat.session->header.env);
+	return perf_env__get_core_aggr_by_cpu(cpu,
+					      &perf_stat.session->header.env);
+}
+
+static struct aggr_cpu_id
+perf_stat__get_node_file(struct perf_stat_config *config __maybe_unused,
+			 struct perf_cpu cpu)
+{
+	return perf_env__get_node_aggr_by_cpu(cpu,
+					      &perf_stat.session->header.env);
 }
 
 static aggr_cpu_id_get_t aggr_mode__get_aggr_file(enum aggr_mode aggr_mode)
@@ -1599,14 +1641,17 @@ static aggr_get_id_t aggr_mode__get_id_file(enum aggr_mode aggr_mode)
 static int perf_stat_init_aggr_mode_file(struct perf_stat *st)
 {
 	struct perf_env *env = &st->session->header.env;
-	aggr_cpu_id_get_t get_id = aggr_mode__get_aggr_file(stat_config.aggr_mode);
+	aggr_cpu_id_get_t get_id =
+		aggr_mode__get_aggr_file(stat_config.aggr_mode);
 
 	if (!get_id)
 		return 0;
 
-	stat_config.aggr_map = cpu_aggr_map__new(evsel_list->core.user_requested_cpus, get_id, env);
+	stat_config.aggr_map = cpu_aggr_map__new(
+		evsel_list->core.user_requested_cpus, get_id, env);
 	if (!stat_config.aggr_map) {
-		pr_err("cannot build %s map", aggr_mode__string[stat_config.aggr_mode]);
+		pr_err("cannot build %s map",
+		       aggr_mode__string[stat_config.aggr_mode]);
 		return -1;
 	}
 	stat_config.aggr_get_id = aggr_mode__get_id_file(stat_config.aggr_mode);
@@ -1622,116 +1667,114 @@ static int add_default_attributes(void)
 	int err;
 	struct perf_event_attr default_attrs0[] = {
 
-  { .type = PERF_TYPE_SOFTWARE, .config = PERF_COUNT_SW_TASK_CLOCK		},
-  { .type = PERF_TYPE_SOFTWARE, .config = PERF_COUNT_SW_CONTEXT_SWITCHES	},
-  { .type = PERF_TYPE_SOFTWARE, .config = PERF_COUNT_SW_CPU_MIGRATIONS		},
-  { .type = PERF_TYPE_SOFTWARE, .config = PERF_COUNT_SW_PAGE_FAULTS		},
+		{ .type = PERF_TYPE_SOFTWARE,
+		  .config = PERF_COUNT_SW_TASK_CLOCK },
+		{ .type = PERF_TYPE_SOFTWARE,
+		  .config = PERF_COUNT_SW_CONTEXT_SWITCHES },
+		{ .type = PERF_TYPE_SOFTWARE,
+		  .config = PERF_COUNT_SW_CPU_MIGRATIONS },
+		{ .type = PERF_TYPE_SOFTWARE,
+		  .config = PERF_COUNT_SW_PAGE_FAULTS },
 
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_CPU_CYCLES		},
-};
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_CPU_CYCLES },
+	};
 	struct perf_event_attr frontend_attrs[] = {
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_STALLED_CYCLES_FRONTEND	},
-};
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_STALLED_CYCLES_FRONTEND },
+	};
 	struct perf_event_attr backend_attrs[] = {
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_STALLED_CYCLES_BACKEND	},
-};
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_STALLED_CYCLES_BACKEND },
+	};
 	struct perf_event_attr default_attrs1[] = {
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_INSTRUCTIONS		},
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_BRANCH_INSTRUCTIONS	},
-  { .type = PERF_TYPE_HARDWARE, .config = PERF_COUNT_HW_BRANCH_MISSES		},
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_INSTRUCTIONS },
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_BRANCH_INSTRUCTIONS },
+		{ .type = PERF_TYPE_HARDWARE,
+		  .config = PERF_COUNT_HW_BRANCH_MISSES },
 
-};
+	};
 
-/*
+	/*
  * Detailed stats (-d), covering the L1 and last level data caches:
  */
 	struct perf_event_attr detailed_attrs[] = {
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1D		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1D << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1D		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1D << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_LL			<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_LL << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_LL			<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
-};
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_LL << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
+	};
 
-/*
+	/*
  * Very detailed stats (-d -d), covering the instruction cache and the TLB caches:
  */
 	struct perf_event_attr very_detailed_attrs[] = {
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1I		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1I << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1I		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1I << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_DTLB		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_DTLB << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_DTLB		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_DTLB << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_ITLB		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_ITLB << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_ITLB		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_READ		<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_ITLB << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_READ << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
 
-};
+	};
 
-/*
+	/*
  * Very, very detailed stats (-d -d -d), adding prefetch events:
  */
 	struct perf_event_attr very_very_detailed_attrs[] = {
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1D		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_PREFETCH	<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_ACCESS	<< 16)				},
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1D << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_PREFETCH << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_ACCESS << 16) },
 
-  { .type = PERF_TYPE_HW_CACHE,
-    .config =
-	 PERF_COUNT_HW_CACHE_L1D		<<  0  |
-	(PERF_COUNT_HW_CACHE_OP_PREFETCH	<<  8) |
-	(PERF_COUNT_HW_CACHE_RESULT_MISS	<< 16)				},
-};
+		{ .type = PERF_TYPE_HW_CACHE,
+		  .config = PERF_COUNT_HW_CACHE_L1D << 0 |
+			    (PERF_COUNT_HW_CACHE_OP_PREFETCH << 8) |
+			    (PERF_COUNT_HW_CACHE_RESULT_MISS << 16) },
+	};
 
 	struct perf_event_attr default_null_attrs[] = {};
 
@@ -1747,12 +1790,13 @@ static int add_default_attributes(void)
 		 * on an architecture test for such a metric name.
 		 */
 		if (metricgroup__has_metric("transaction")) {
-			return metricgroup__parse_groups(evsel_list, "transaction",
-							 stat_config.metric_no_group,
-							 stat_config.metric_no_merge,
-							 stat_config.user_requested_cpu_list,
-							 stat_config.system_wide,
-							 &stat_config.metric_events);
+			return metricgroup__parse_groups(
+				evsel_list, "transaction",
+				stat_config.metric_no_group,
+				stat_config.metric_no_merge,
+				stat_config.user_requested_cpu_list,
+				stat_config.system_wide,
+				&stat_config.metric_events);
 		}
 
 		parse_events_error__init(&errinfo);
@@ -1762,8 +1806,7 @@ static int add_default_attributes(void)
 					   &errinfo);
 		else
 			err = parse_events(evsel_list,
-					   transaction_limited_attrs,
-					   &errinfo);
+					   transaction_limited_attrs, &errinfo);
 		if (err) {
 			fprintf(stderr, "Cannot set up transaction events\n");
 			parse_events_error__print(&errinfo, transaction_attrs);
@@ -1783,7 +1826,8 @@ static int add_default_attributes(void)
 
 		if (!smi) {
 			if (sysfs__write_int(FREEZE_ON_SMI_PATH, 1) < 0) {
-				fprintf(stderr, "Failed to set freeze_on_smi.\n");
+				fprintf(stderr,
+					"Failed to set freeze_on_smi.\n");
 				return -1;
 			}
 			smi_reset = true;
@@ -1791,7 +1835,8 @@ static int add_default_attributes(void)
 
 		if (!pmu_have_event("msr", "aperf") ||
 		    !pmu_have_event("msr", "smi")) {
-			fprintf(stderr, "To measure SMI cost, it needs "
+			fprintf(stderr,
+				"To measure SMI cost, it needs "
 				"msr/aperf/, msr/smi/ and cpu/cycles/ support\n");
 			return -1;
 		}
@@ -1813,7 +1858,8 @@ static int add_default_attributes(void)
 		unsigned int max_level = 1;
 		char *str = NULL;
 		bool warn = false;
-		const char *pmu_name = arch_get_topdown_pmu_name(evsel_list, true);
+		const char *pmu_name =
+			arch_get_topdown_pmu_name(evsel_list, true);
 
 		if (!force_metric_only)
 			stat_config.metric_only = true;
@@ -1824,12 +1870,14 @@ static int add_default_attributes(void)
 		}
 
 		if (stat_config.topdown_level > max_level) {
-			pr_err("Invalid top-down metrics level. The max level is %u.\n", max_level);
+			pr_err("Invalid top-down metrics level. The max level is %u.\n",
+			       max_level);
 			return -1;
 		} else if (!stat_config.topdown_level)
 			stat_config.topdown_level = max_level;
 
-		if (topdown_filter_events(metric_attrs, &str, 1, pmu_name) < 0) {
+		if (topdown_filter_events(metric_attrs, &str, 1, pmu_name) <
+		    0) {
 			pr_err("Out of memory\n");
 			return -1;
 		}
@@ -1857,8 +1905,8 @@ static int add_default_attributes(void)
 		}
 
 		if (topdown_filter_events(topdown_attrs, &str,
-				arch_topdown_check_group(&warn),
-				pmu_name) < 0) {
+					  arch_topdown_check_group(&warn),
+					  pmu_name) < 0) {
 			pr_err("Out of memory\n");
 			return -1;
 		}
@@ -1897,23 +1945,26 @@ setup_metrics:
 		if (evlist__add_default_attrs(evsel_list, default_attrs0) < 0)
 			return -1;
 		if (pmu_have_event("cpu", "stalled-cycles-frontend")) {
-			if (evlist__add_default_attrs(evsel_list, frontend_attrs) < 0)
+			if (evlist__add_default_attrs(evsel_list,
+						      frontend_attrs) < 0)
 				return -1;
 		}
 		if (pmu_have_event("cpu", "stalled-cycles-backend")) {
-			if (evlist__add_default_attrs(evsel_list, backend_attrs) < 0)
+			if (evlist__add_default_attrs(evsel_list,
+						      backend_attrs) < 0)
 				return -1;
 		}
 		if (evlist__add_default_attrs(evsel_list, default_attrs1) < 0)
 			return -1;
 		/* Platform specific attrs */
-		if (evlist__add_default_attrs(evsel_list, default_null_attrs) < 0)
+		if (evlist__add_default_attrs(evsel_list, default_null_attrs) <
+		    0)
 			return -1;
 	}
 
 	/* Detailed events get appended to the event list: */
 
-	if (detailed_run <  1)
+	if (detailed_run < 1)
 		return 0;
 
 	/* Append detailed run extra attributes: */
@@ -1934,7 +1985,7 @@ setup_metrics:
 	return evlist__add_default_attrs(evsel_list, very_very_detailed_attrs);
 }
 
-static const char * const stat_record_usage[] = {
+static const char *const stat_record_usage[] = {
 	"perf stat record [<options>]",
 	NULL,
 };
@@ -1977,9 +2028,9 @@ static int __cmd_record(int argc, const char **argv)
 
 	init_features(session);
 
-	session->evlist   = evsel_list;
+	session->evlist = evsel_list;
 	perf_stat.session = session;
-	perf_stat.record  = true;
+	perf_stat.record = true;
 	return argc;
 }
 
@@ -1999,7 +2050,7 @@ static int process_stat_round_event(struct perf_session *session,
 		update_stats(&walltime_nsecs_stats, stat_round->time);
 
 	if (stat_config.interval && stat_round->time) {
-		tsh.tv_sec  = stat_round->time / NSEC_PER_SEC;
+		tsh.tv_sec = stat_round->time / NSEC_PER_SEC;
 		tsh.tv_nsec = stat_round->time % NSEC_PER_SEC;
 		ts = &tsh;
 	}
@@ -2008,9 +2059,8 @@ static int process_stat_round_event(struct perf_session *session,
 	return 0;
 }
 
-static
-int process_stat_config_event(struct perf_session *session,
-			      union perf_event *event)
+static int process_stat_config_event(struct perf_session *session,
+				     union perf_event *event)
 {
 	struct perf_tool *tool = session->tool;
 	struct perf_stat *st = container_of(tool, struct perf_stat, tool);
@@ -2019,7 +2069,8 @@ int process_stat_config_event(struct perf_session *session,
 
 	if (perf_cpu_map__empty(st->cpus)) {
 		if (st->aggr_mode != AGGR_UNSET)
-			pr_warning("warning: processing task data, aggregation mode not set\n");
+			pr_warning(
+				"warning: processing task data, aggregation mode not set\n");
 		return 0;
 	}
 
@@ -2051,9 +2102,8 @@ static int set_maps(struct perf_stat *st)
 	return 0;
 }
 
-static
-int process_thread_map_event(struct perf_session *session,
-			     union perf_event *event)
+static int process_thread_map_event(struct perf_session *session,
+				    union perf_event *event)
 {
 	struct perf_tool *tool = session->tool;
 	struct perf_stat *st = container_of(tool, struct perf_stat, tool);
@@ -2070,9 +2120,8 @@ int process_thread_map_event(struct perf_session *session,
 	return set_maps(st);
 }
 
-static
-int process_cpu_map_event(struct perf_session *session,
-			  union perf_event *event)
+static int process_cpu_map_event(struct perf_session *session,
+				 union perf_event *event)
 {
 	struct perf_tool *tool = session->tool;
 	struct perf_stat *st = container_of(tool, struct perf_stat, tool);
@@ -2091,7 +2140,7 @@ int process_cpu_map_event(struct perf_session *session,
 	return set_maps(st);
 }
 
-static const char * const stat_report_usage[] = {
+static const char *const stat_report_usage[] = {
 	"perf stat report [<options>]",
 	NULL,
 };
@@ -2113,18 +2162,21 @@ static int __cmd_report(int argc, const char **argv)
 {
 	struct perf_session *session;
 	const struct option options[] = {
-	OPT_STRING('i', "input", &input_name, "file", "input file name"),
-	OPT_SET_UINT(0, "per-socket", &perf_stat.aggr_mode,
-		     "aggregate counts per processor socket", AGGR_SOCKET),
-	OPT_SET_UINT(0, "per-die", &perf_stat.aggr_mode,
-		     "aggregate counts per processor die", AGGR_DIE),
-	OPT_SET_UINT(0, "per-core", &perf_stat.aggr_mode,
-		     "aggregate counts per physical processor core", AGGR_CORE),
-	OPT_SET_UINT(0, "per-node", &perf_stat.aggr_mode,
-		     "aggregate counts per numa node", AGGR_NODE),
-	OPT_SET_UINT('A', "no-aggr", &perf_stat.aggr_mode,
-		     "disable CPU count aggregation", AGGR_NONE),
-	OPT_END()
+		OPT_STRING('i', "input", &input_name, "file",
+			   "input file name"),
+		OPT_SET_UINT(0, "per-socket", &perf_stat.aggr_mode,
+			     "aggregate counts per processor socket",
+			     AGGR_SOCKET),
+		OPT_SET_UINT(0, "per-die", &perf_stat.aggr_mode,
+			     "aggregate counts per processor die", AGGR_DIE),
+		OPT_SET_UINT(0, "per-core", &perf_stat.aggr_mode,
+			     "aggregate counts per physical processor core",
+			     AGGR_CORE),
+		OPT_SET_UINT(0, "per-node", &perf_stat.aggr_mode,
+			     "aggregate counts per numa node", AGGR_NODE),
+		OPT_SET_UINT('A', "no-aggr", &perf_stat.aggr_mode,
+			     "disable CPU count aggregation", AGGR_NONE),
+		OPT_END()
 	};
 	struct stat st;
 	int ret;
@@ -2147,9 +2199,9 @@ static int __cmd_report(int argc, const char **argv)
 	if (IS_ERR(session))
 		return PTR_ERR(session);
 
-	perf_stat.session  = session;
+	perf_stat.session = session;
 	stat_config.output = stderr;
-	evsel_list         = session->evlist;
+	evsel_list = session->evlist;
 
 	ret = perf_session__process_events(session);
 	if (ret)
@@ -2192,15 +2244,21 @@ static void setup_system_wide(int forks)
 
 int cmd_stat(int argc, const char **argv)
 {
-	const char * const stat_usage[] = {
-		"perf stat [<options>] [<command>]",
-		NULL
-	};
+    // // B. 关键：注册 TrackEvent (必须步骤!)
+    // perfetto::TrackEvent::Register();
+
+    // // C. 创建全局父轨道
+    // g_adrenoParentTrack = new perfetto::Track(9999999999);
+
+
+
+	const char *const stat_usage[] = { "perf stat [<options>] [<command>]",
+					   NULL };
 	int status = -EINVAL, run_idx, err;
 	const char *mode;
 	FILE *output = stderr;
 	unsigned int interval, timeout;
-	const char * const stat_subcommands[] = { "record", "report" };
+	const char *const stat_subcommands[] = { "record", "report" };
 	char errbuf[BUFSIZ];
 
 	setlocale(LC_ALL, "");
@@ -2216,8 +2274,9 @@ int cmd_stat(int argc, const char **argv)
 	set_option_flag(stat_options, 'M', "metrics", PARSE_OPT_NONEG);
 	set_option_flag(stat_options, 'G', "cgroup", PARSE_OPT_NONEG);
 
-	argc = parse_options_subcommand(argc, argv, stat_options, stat_subcommands,
-					(const char **) stat_usage,
+	argc = parse_options_subcommand(argc, argv, stat_options,
+					stat_subcommands,
+					(const char **)stat_usage,
 					PARSE_OPT_STOP_AT_NON_OPTION);
 
 	if (stat_config.csv_sep) {
@@ -2251,7 +2310,8 @@ int cmd_stat(int argc, const char **argv)
 	}
 
 	if (stat_config.metric_only && stat_config.aggr_mode == AGGR_THREAD) {
-		fprintf(stderr, "--metric-only is not supported with --per-thread\n");
+		fprintf(stderr,
+			"--metric-only is not supported with --per-thread\n");
 		goto out;
 	}
 
@@ -2335,7 +2395,9 @@ int cmd_stat(int argc, const char **argv)
 	}
 
 	if (stat_config.walltime_run_table) {
-		stat_config.walltime_run = zalloc(stat_config.run_count * sizeof(stat_config.walltime_run[0]));
+		stat_config.walltime_run =
+			zalloc(stat_config.run_count *
+			       sizeof(stat_config.walltime_run[0]));
 		if (!stat_config.walltime_run) {
 			pr_err("failed to setup -r option");
 			goto out;
@@ -2343,9 +2405,10 @@ int cmd_stat(int argc, const char **argv)
 	}
 
 	if ((stat_config.aggr_mode == AGGR_THREAD) &&
-		!target__has_task(&target)) {
+	    !target__has_task(&target)) {
 		if (!target.system_wide || target.cpu_list) {
-			fprintf(stderr, "The --per-thread option is only "
+			fprintf(stderr,
+				"The --per-thread option is only "
 				"available when monitoring via -p -t -a "
 				"options or only --per-thread.\n");
 			parse_options_usage(NULL, stat_options, "p", 1);
@@ -2363,7 +2426,7 @@ int cmd_stat(int argc, const char **argv)
 	     (nr_cgroups || stat_config.cgroup_list)) &&
 	    !target__has_cpu(&target)) {
 		fprintf(stderr, "both cgroup and no-aggregation "
-			"modes only available in system-wide mode\n");
+				"modes only available in system-wide mode\n");
 
 		parse_options_usage(stat_usage, stat_options, "G", 1);
 		parse_options_usage(NULL, stat_options, "A", 1);
@@ -2403,11 +2466,11 @@ int cmd_stat(int argc, const char **argv)
 	 */
 	if (metrics) {
 		metricgroup__parse_groups(evsel_list, metrics,
-					stat_config.metric_no_group,
-					stat_config.metric_no_merge,
-					stat_config.user_requested_cpu_list,
-					stat_config.system_wide,
-					&stat_config.metric_events);
+					  stat_config.metric_no_group,
+					  stat_config.metric_no_merge,
+					  stat_config.user_requested_cpu_list,
+					  stat_config.system_wide,
+					  &stat_config.metric_events);
 		zfree(&metrics);
 	}
 	perf_stat__collect_metric_expr(evsel_list);
@@ -2420,12 +2483,14 @@ int cmd_stat(int argc, const char **argv)
 		if (nr_cgroups > 0) {
 			pr_err("--cgroup and --for-each-cgroup cannot be used together\n");
 			parse_options_usage(stat_usage, stat_options, "G", 1);
-			parse_options_usage(NULL, stat_options, "for-each-cgroup", 0);
+			parse_options_usage(NULL, stat_options,
+					    "for-each-cgroup", 0);
 			goto out;
 		}
 
 		if (evlist__expand_cgroup(evsel_list, stat_config.cgroup_list,
-					  &stat_config.metric_events, true) < 0) {
+					  &stat_config.metric_events,
+					  true) < 0) {
 			parse_options_usage(stat_usage, stat_options,
 					    "for-each-cgroup", 0);
 			goto out;
@@ -2468,8 +2533,9 @@ int cmd_stat(int argc, const char **argv)
 		interval_count = true;
 	else if (stat_config.times && !interval) {
 		pr_err("interval-count option should be used together with "
-				"interval-print.\n");
-		parse_options_usage(stat_usage, stat_options, "interval-count", 0);
+		       "interval-print.\n");
+		parse_options_usage(stat_usage, stat_options, "interval-count",
+				    0);
 		parse_options_usage(stat_usage, stat_options, "I", 1);
 		goto out;
 	}
@@ -2477,12 +2543,14 @@ int cmd_stat(int argc, const char **argv)
 	if (timeout && timeout < 100) {
 		if (timeout < 10) {
 			pr_err("timeout must be >= 10ms.\n");
-			parse_options_usage(stat_usage, stat_options, "timeout", 0);
+			parse_options_usage(stat_usage, stat_options, "timeout",
+					    0);
 			goto out;
 		} else
-			pr_warning("timeout < 100ms. "
-				   "The overhead percentage could be high in some cases. "
-				   "Please proceed with caution.\n");
+			pr_warning(
+				"timeout < 100ms. "
+				"The overhead percentage could be high in some cases. "
+				"Please proceed with caution.\n");
 	}
 	if (timeout && interval) {
 		pr_err("timeout option is not supported with interval-print.\n");
@@ -2516,20 +2584,23 @@ int cmd_stat(int argc, const char **argv)
 	 */
 	atexit(sig_atexit);
 	if (!forever)
-		signal(SIGINT,  skip_signal);
+		signal(SIGINT, skip_signal);
 	signal(SIGCHLD, skip_signal);
 	signal(SIGALRM, skip_signal);
 	signal(SIGABRT, skip_signal);
 
-	if (evlist__initialize_ctlfd(evsel_list, stat_config.ctl_fd, stat_config.ctl_fd_ack))
+	if (evlist__initialize_ctlfd(evsel_list, stat_config.ctl_fd,
+				     stat_config.ctl_fd_ack))
 		goto out;
 
 	/* Enable ignoring missing threads when -p option is defined. */
 	evlist__first(evsel_list)->ignore_missing_thread = target.pid;
 	status = 0;
-	for (run_idx = 0; forever || run_idx < stat_config.run_count; run_idx++) {
+	for (run_idx = 0; forever || run_idx < stat_config.run_count;
+	     run_idx++) {
 		if (stat_config.run_count != 1 && verbose > 0)
-			fprintf(output, "[ perf stat: executing run #%d ... ]\n",
+			fprintf(output,
+				"[ perf stat: executing run #%d ... ]\n",
 				run_idx + 1);
 
 		if (run_idx != 0)
@@ -2562,22 +2633,26 @@ int cmd_stat(int argc, const char **argv)
 		 */
 		int fd = perf_data__fd(&perf_stat.data);
 
-		err = perf_event__synthesize_kernel_mmap((void *)&perf_stat,
-							 process_synthesized_event,
-							 &perf_stat.session->machines.host);
+		err = perf_event__synthesize_kernel_mmap(
+			(void *)&perf_stat, process_synthesized_event,
+			&perf_stat.session->machines.host);
 		if (err) {
-			pr_warning("Couldn't synthesize the kernel mmap record, harmless, "
-				   "older tools may produce warnings about this file\n.");
+			pr_warning(
+				"Couldn't synthesize the kernel mmap record, harmless, "
+				"older tools may produce warnings about this file\n.");
 		}
 
 		if (!interval) {
-			if (WRITE_STAT_ROUND_EVENT(walltime_nsecs_stats.max, FINAL))
+			if (WRITE_STAT_ROUND_EVENT(walltime_nsecs_stats.max,
+						   FINAL))
 				pr_err("failed to write stat round event\n");
 		}
 
 		if (!perf_stat.data.is_pipe) {
-			perf_stat.session->header.data_size += perf_stat.bytes_written;
-			perf_session__write_header(perf_stat.session, evsel_list, fd, true);
+			perf_stat.session->header.data_size +=
+				perf_stat.bytes_written;
+			perf_session__write_header(perf_stat.session,
+						   evsel_list, fd, true);
 		}
 
 		evlist__close(evsel_list);
@@ -2599,7 +2674,8 @@ out:
 	evlist__delete(evsel_list);
 
 	metricgroup__rblist_exit(&stat_config.metric_events);
-	evlist__close_control(stat_config.ctl_fd, stat_config.ctl_fd_ack, &stat_config.ctl_fd_close);
+	evlist__close_control(stat_config.ctl_fd, stat_config.ctl_fd_ack,
+			      &stat_config.ctl_fd_close);
 
 	return status;
 }

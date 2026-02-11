@@ -21,6 +21,8 @@
 #include "iostat.h"
 #include "pmu-hybrid.h"
 #include "evlist-hybrid.h"
+#include <fcntl.h>
+#include <unistd.h>
 
 #define CNTR_NOT_SUPPORTED	"<not supported>"
 #define CNTR_NOT_COUNTED	"<not counted>"
@@ -1031,10 +1033,42 @@ static void counter_cb(struct perf_stat_config *config __maybe_unused,
 	ad->run += perf_counts(counter->counts, ad->cpu_map_idx, 0)->run;
 }
 
+/* 将 marker_fd 定义在函数内部的 static 变量中，避免全局作用域检查错误 */
+static void write_to_trace_marker(int cpu_id, const char *ev_name, double val)
+{
+    static int marker_fd = -1;
+    char buf[128];
+    ssize_t n; // 用于接收 write 的返回值
+    int len;
+
+    if (marker_fd < 0) {
+        marker_fd = open("/sys/kernel/tracing/trace_marker", O_WRONLY);
+        if (marker_fd < 0)
+            marker_fd = open("/sys/kernel/debug/tracing/trace_marker", O_WRONLY);
+		printf("ERROR: Writing to trace_marker: %s", buf);
+    }
+
+    if (marker_fd >= 0) {
+        // len = snprintf(buf, sizeof(buf), "perf_stat: cpu=%d event=%s value=%.0f\n", 
+        //                cpu_id, ev_name, val);
+		len = snprintf(buf, sizeof(buf), "C|%d|%s_c%d|%.0f\n", 
+               getpid(),     // 当前进程 PID
+               ev_name,      // 事件名 (如 r11)
+               cpu_id,       // CPU 编号 (如 0, 1, 2...)
+               val);         // 计数值
+        
+        /* 接收返回值以满足 -Werror=unused-result */
+        n = write(marker_fd, buf, len);
+        // printf("DEBUG: Writing to trace_marker: %s", buf);
+        /* 使用 (void)n 显式告诉编译器我们故意不进一步处理这个结果 */
+        (void)n;
+    }
+}
 /*
  * Print out the results of a single counter:
  * does not use aggregated count in system-wide
  */
+
 static void print_counter(struct perf_stat_config *config,
 			  struct evsel *counter, char *prefix)
 {
@@ -1059,6 +1093,7 @@ static void print_counter(struct perf_stat_config *config,
 
 		uval = val * counter->scale;
 		id = aggr_cpu_id__cpu(cpu, /*data=*/NULL);
+		write_to_trace_marker(cpu.cpu, evsel__name(counter), uval);
 		printout(config, id, 0, counter, uval, prefix,
 			 run, ena, 1.0, &rt_stat);
 
